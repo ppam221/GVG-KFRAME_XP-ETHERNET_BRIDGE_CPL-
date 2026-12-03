@@ -48,6 +48,19 @@ To change other options, edit the `python GVG_CPL_V100.py ...` line in `CONNECT1
 
 Ask Nava if you are lost. My recommendation is to give `GVG_CPL_V100.py` to your preferred AI assistant and have it build a custom web UI for your needs; the supported actions are documented at the top of the file.
 
+## EDL export (CMX3600)
+
+The web UI can log the program output of one M/E and export it as a CMX3600 `.edl` for Avid Media Composer or Adobe Premiere Pro. The controls are in the **EDL Recorder** panel at the bottom of the **IP CPL CONTROL** tab, with a shortcut (**EDL M/E** + **START EDL**) next to **TARGET M/E** above the crosspoint buttons.
+
+1. Choose the **Record M/E** (M/E 1–4, PGM/PST, or *Follow TARGET M/E*). You can change it while recording: the EDL continues with the new M/E's program from that point.
+2. Choose the **timecode source**: LTC input (turn on **LTC IN**; the EDL uses the LTC format), time of day from the PC clock, or elapsed time from a start timecode. Set the **EDL frame rate** to match your recordings (23.976 to 60, drop or non-drop frame).
+3. Press **START EDL**, switch the show, then **STOP EDL** and **EXPORT .EDL**.
+
+What gets logged:
+* Switches from the UI (PGM buttons, TAKE, AUTO TRANS, cue list takes) and, with `--live`, program changes reported by the frame's tally, so cuts made on the physical panel are logged too.
+* AUTO TRANS from the UI becomes a dissolve at the M/E's TRANS RATE. Transitions done on the frame's own panel are logged as cuts.
+* Reel names are the source names from **CONFIGURE SOURCE NAMES**, reduced to 8 letters/digits (e.g. `CAM 12` → `CAM12`). The full name is kept as a `* FROM CLIP NAME:` comment. Source timecode equals record timecode, so the EDL relinks to ISO recordings of each source that share the show timecode: name the ISO clips' reels/tapes to match.
+
 ## Requirements
 
 * Python 3.9+

@@ -1660,6 +1660,16 @@
               <option value="4">M/E 4</option>
             </select>
             <button class="btn btn-bpm" style="padding:3px 8px; font-size:0.7rem;" onclick="requestCplFrameStatus()">🔄 READ ME STATUS</button>
+            <span style="font-size:0.75rem; color:#888; font-weight:bold; margin-left:8px; padding-left:10px; border-left:1px solid #444;">🎬 EDL M/E:</span>
+            <select id="edlMeQuick" style="background:#111; color:#ff8a80; border:1px solid #444; border-radius:3px; padding:3px 8px; font-weight:bold;" onchange="edlOnMeSelectChanged(true)" title="M/E logged to the CMX3600 EDL (can be changed while recording)">
+              <option value="0" selected>M/E 1</option>
+                <option value="1">M/E 2</option>
+                <option value="2">M/E 3</option>
+                <option value="3">PGM/PST</option>
+                <option value="4">M/E 4</option>
+                <option value="follow">Follow TARGET</option>
+            </select>
+            <button class="btn" id="btnEdlRecQuick" style="padding:3px 8px; font-size:0.7rem; background:var(--accent-red); color:#fff;" onclick="toggleEdlRecording()">⏺ START EDL</button>
           </div>
         </div>
 
@@ -1772,6 +1782,72 @@
           <div id="cplStatusSnapshotBox" class="cpl-log-box" style="height:140px; color:var(--accent-cyan);">
             -- Press 'READ ME STATUS' to poll snapshot --
           </div>
+        </div>
+      </div>
+
+      <!-- CMX3600 EDL RECORDER -->
+      <div class="panel" id="edlPanel">
+        <div class="panel-title">
+          <span>🎬 EDL Recorder (CMX3600 · Avid Media Composer / Adobe Premiere)</span>
+          <span id="edlStatusBadge" class="trigger-badge disabled">IDLE</span>
+        </div>
+        <div class="settings-grid">
+          <div class="setting-item">
+            <span class="setting-label">EDL TITLE:</span>
+            <input type="text" id="edlTitleInput" class="setting-input" value="NT SWITCHER" maxlength="70">
+          </div>
+          <div class="setting-item">
+            <span class="setting-label">RECORD M/E (CHANGE ANY TIME):</span>
+            <select id="edlMeSelect" class="setting-select" onchange="edlOnMeSelectChanged(false)"
+                    title="Program changes of this M/E are logged. You can change it while recording: the EDL continues with the new M/E's program.">
+              <option value="0" selected>M/E 1</option>
+                <option value="1">M/E 2</option>
+                <option value="2">M/E 3</option>
+                <option value="3">PGM/PST</option>
+                <option value="4">M/E 4</option>
+                <option value="follow">Follow TARGET M/E</option>
+            </select>
+          </div>
+          <div class="setting-item">
+            <span class="setting-label">TIMECODE SOURCE:</span>
+            <select id="edlTcSource" class="setting-select" onchange="edlRender()">
+              <option value="ltc">LTC input (LTC IN)</option>
+              <option value="tod" selected>Time of day (PC clock)</option>
+              <option value="elapsed">Elapsed from start TC</option>
+            </select>
+          </div>
+          <div class="setting-item">
+            <span class="setting-label">START TC (ELAPSED MODE):</span>
+            <input type="text" id="edlStartTc" class="setting-input" value="01:00:00:00" style="font-family:monospace; letter-spacing:1px;">
+          </div>
+          <div class="setting-item">
+            <span class="setting-label">EDL FRAME RATE:</span>
+            <select id="edlFpsSelect" class="setting-select" onchange="edlRender()" title="With LTC input the LTC format is used.">
+              <option value="auto" selected>Match LTC format setting</option>
+              <option value="23.976">23.976</option>
+              <option value="24">24</option>
+              <option value="25">25</option>
+              <option value="29.97NDF">29.97 NDF</option>
+              <option value="29.97DF">29.97 DF</option>
+              <option value="30">30</option>
+              <option value="50">50</option>
+              <option value="59.94NDF">59.94 NDF</option>
+              <option value="59.94DF">59.94 DF</option>
+              <option value="60">60</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:8px; align-items:center; flex-wrap:wrap;">
+          <button class="btn" id="btnEdlRec" style="background:var(--accent-red); color:#fff; height:34px; min-width:150px;" onclick="toggleEdlRecording()">⏺ START EDL</button>
+          <button class="btn btn-add" style="height:34px;" onclick="exportEdl()">⬇ EXPORT .EDL</button>
+          <button class="btn" style="height:34px;" onclick="clearEdl()">🗑 CLEAR</button>
+          <span id="edlInfo" style="font-size:0.78rem; color:var(--text-muted); font-weight:bold;"></span>
+        </div>
+        <pre id="edlPreview" class="cpl-log-box" style="height:170px; margin-top:8px; color:#b9f6ca;"></pre>
+        <div style="font-size:0.7rem; color:var(--text-muted); margin-top:6px; line-height:1.5;">
+          Reel names come from the source names (🏷 CONFIGURE SOURCE NAMES), max 8 characters, letters/digits only. Source timecode = record timecode,
+          so the EDL relinks to ISO recordings of each source that share the same timecode. AUTO TRANS from NT is logged as a dissolve at the M/E's
+          TRANS RATE; switches made on the frame's own panel are logged as cuts.
         </div>
       </div>
 
@@ -5817,6 +5893,7 @@
         const prevTally = meTallyCache[evMe];
         const pgmChanged = !prevTally || prevTally.pgm !== evPgm;
         if (!isNaN(evPgm)) meTallyCache[evMe] = { pgm: evPgm, pvw: isNaN(evPvw) ? null : evPvw };
+        if (typeof edlOnTally === 'function') edlOnTally(evMe, evPgm, isNaN(evPvw) ? null : evPvw);   // CMX3600 EDL recorder
         const isSelectedMe = (evMe === getSelectedMe());
         // Log to Serial/CPL log box so you can always see incoming tally events
         const logBox = document.getElementById('cplLogBox');
@@ -6045,6 +6122,7 @@
       refreshIpKeyerRateBox();
       refreshKeyerButtons();     // keyer on/off state of this M/E
       requestCplFrameStatus();   // then confirm with the bridge
+      if (typeof edlOnLoggedMeMaybeChanged === 'function') edlOnLoggedMeMaybeChanged();   // EDL in "Follow TARGET M/E" mode
     }
 
     function onVirtualMeTargetChanged() {
@@ -6181,6 +6259,7 @@
       }
       if (bridgeWs && bridgeWs.readyState === WebSocket.OPEN) {
         bridgeWs.send(JSON.stringify(obj));
+        if (typeof edlOnOutgoing === 'function') edlOnOutgoing(obj);   // CMX3600 EDL recorder
       }
     }
 
@@ -6473,6 +6552,364 @@
       }
       window.addEventListener('resize', drawWaveformCanvas);
     };
+  </script>
+  <script>
+    /* ================================================================================================
+       CMX3600 EDL RECORDER (Avid Media Composer / Adobe Premiere)
+       Logs every program change of ONE M/E (selectable at any time, also while recording) as a cut or
+       a dissolve, then exports a CMX3600 .edl. Changes come from this UI (bus buttons, TAKE, AUTO TRANS,
+       cue takes - everything that goes through sendCplBridgeJson) and from the frame's tally
+       (tally_change), so switches made on the physical panel are logged as well.
+       Source timecode = record timecode, so the EDL relinks to ISO recordings that share the same
+       timecode. Reel names come from the source names (CONFIGURE SOURCE NAMES), max 8 characters.
+       ================================================================================================ */
+    const EDL_RATES = {
+      '23.976':   { base: 24, real: 24000 / 1001, df: false, label: '23.976 fps' },
+      '24':       { base: 24, real: 24,           df: false, label: '24 fps' },
+      '25':       { base: 25, real: 25,           df: false, label: '25 fps' },
+      '29.97NDF': { base: 30, real: 30000 / 1001, df: false, label: '29.97 fps NDF' },
+      '29.97DF':  { base: 30, real: 30000 / 1001, df: true,  label: '29.97 fps DF' },
+      '30':       { base: 30, real: 30,           df: false, label: '30 fps' },
+      '50':       { base: 50, real: 50,           df: false, label: '50 fps' },
+      '59.94NDF': { base: 60, real: 60000 / 1001, df: false, label: '59.94 fps NDF' },
+      '59.94DF':  { base: 60, real: 60000 / 1001, df: true,  label: '59.94 fps DF' },
+      '60':       { base: 60, real: 60,           df: false, label: '60 fps' }
+    };
+    const EDL_ME_NAMES = ['M/E 1', 'M/E 2', 'M/E 3', 'PGM/PST', 'M/E 4'];
+
+    const edl = {
+      recording: false,
+      events: [],          // { src, me, recIn (frames), trans: 'C' | 'D', dur (frames), rateUnknown }
+      state: {},           // me -> { pgm, pvw } as last commanded / reported, kept for every M/E
+      rateKey: null,       // frame rate locked when recording starts
+      startPerf: 0, startFrames: 0, stopFrames: null,
+      lastNow: null, dayOffset: 0,
+      loggedMe: 0, timer: null, warnedLtc: false
+    };
+
+    function edlEl(id) { return document.getElementById(id); }
+
+    // ---------------------------------------------------------------- timecode math (DF aware)
+    function edlDropPerMin(r) { return r.df ? Math.round(r.base / 15) : 0; }   // 2 at 29.97, 4 at 59.94
+    function edlFramesPerDay(r) {
+      if (!r.df) return r.base * 86400;
+      const d = edlDropPerMin(r);
+      return 144 * (r.base * 600 - d * 9);
+    }
+    function edlTcToFrames(str, r) {
+      const m = /^\s*(\d{1,2})[:;.](\d{2})[:;.](\d{2})[:;.,](\d{2})\s*$/.exec(String(str || ''));
+      if (!m) return null;
+      const [h, mi, s, f] = m.slice(1).map(Number);
+      if (h > 23 || mi > 59 || s > 59 || f >= r.base) return null;
+      const d = edlDropPerMin(r);
+      if (d && s === 0 && mi % 10 !== 0 && f < d) return null;              // labels that do not exist in DF
+      const totalMin = 60 * h + mi;
+      return (3600 * h + 60 * mi + s) * r.base + f - d * (totalMin - Math.floor(totalMin / 10));
+    }
+    function edlFramesToTc(n, r) {
+      const day = edlFramesPerDay(r);
+      n = ((Math.round(n) % day) + day) % day;
+      const d = edlDropPerMin(r);
+      if (d) {
+        const per10 = r.base * 600 - d * 9, perMin = r.base * 60 - d;
+        const tens = Math.floor(n / per10), rem = n % per10;
+        n += d * 9 * tens + (rem > d ? d * Math.floor((rem - d) / perMin) : 0);
+      }
+      const p = v => String(v).padStart(2, '0');
+      const ff = n % r.base, secs = Math.floor(n / r.base);
+      return `${p(Math.floor(secs / 3600))}:${p(Math.floor(secs / 60) % 60)}:${p(secs % 60)}:${p(ff)}`;
+    }
+
+    // ---------------------------------------------------------------- settings
+    function edlLtcRateKey() {
+      const v = edlEl('ltcFpsSelect') ? edlEl('ltcFpsSelect').value : '29.97NDF';
+      if (v === '23.98') return '23.976';
+      if (v === '25') return '25';
+      if (v === '29.97DF') return '29.97DF';
+      return '29.97NDF';
+    }
+    function edlSelectedRateKey() {
+      if (edlEl('edlTcSource').value === 'ltc') return edlLtcRateKey();   // LTC defines the rate
+      const v = edlEl('edlFpsSelect').value;
+      return v === 'auto' ? edlLtcRateKey() : v;
+    }
+    function edlRate() { return EDL_RATES[edl.rateKey || edlSelectedRateKey()]; }
+    function edlSelectedMe() {
+      const v = edlEl('edlMeSelect') ? edlEl('edlMeSelect').value : '0';
+      return v === 'follow' ? (typeof getSelectedMe === 'function' ? getSelectedMe() : 0) : (parseInt(v, 10) || 0);
+    }
+
+    // current timecode in frames, at the EDL rate
+    function edlNowFrames() {
+      const r = edlRate();
+      const src = edlEl('edlTcSource').value;
+      let n = null;
+      if (src === 'ltc') {
+        if (typeof ltcActive !== 'undefined' && ltcActive && typeof getBurnInTimecodeString === 'function') {
+          n = edlTcToFrames(getBurnInTimecodeString(), r);
+        }
+        if (n === null && !edl.warnedLtc) {
+          edl.warnedLtc = true;
+          showAlert('EDL: no LTC input - using the PC clock (time of day) until LTC is received. Turn on LTC IN in the header.');
+        }
+      } else if (src === 'elapsed') {
+        n = edl.startFrames + Math.floor((performance.now() - edl.startPerf) / 1000 * r.real);
+      }
+      if (n === null) {
+        const d = new Date();
+        const secs = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000;
+        n = Math.floor(secs * r.real);
+      }
+      // keep timecode increasing across midnight
+      const day = edlFramesPerDay(r);
+      n += edl.dayOffset;
+      if (edl.lastNow !== null && n + day / 2 < edl.lastNow) { edl.dayOffset += day; n += day; }
+      edl.lastNow = n;
+      return n;
+    }
+
+    // ---------------------------------------------------------------- program tracking
+    function edlMeState(me) {
+      if (!edl.state[me]) {
+        const sel = (typeof getSelectedMe === 'function') ? getSelectedMe() : 0;
+        // the A/B buttons on screen show the selected M/E: use them as a starting point
+        edl.state[me] = (me === sel && typeof currentPgmCam !== 'undefined')
+          ? { pgm: currentPgmCam, pvw: currentPvwCam } : { pgm: null, pvw: null };
+      }
+      return edl.state[me];
+    }
+
+    function edlLog(src, trans, dur, rateUnknown) {
+      if (!edl.recording || src === null || src === undefined || isNaN(src)) return;
+      const now = edlNowFrames();
+      const me = edl.loggedMe;
+      const last = edl.events[edl.events.length - 1];
+      if (last && last.src === src) return;
+      if (last && now <= last.recIn) {                     // two switches in the same frame: keep the last one
+        Object.assign(last, { src, me, trans, dur, rateUnknown });
+        if (edl.events.length > 1 && edl.events[edl.events.length - 2].src === src) edl.events.pop();
+      } else {
+        edl.events.push({ src, me, recIn: now, trans: last ? trans : 'C', dur, rateUnknown });
+      }
+      edlRender();
+    }
+
+    function edlSetProgram(me, src, trans, dur, rateUnknown) {
+      const st = edlMeState(me);
+      if (st.pgm === src) return;
+      st.pgm = src;
+      if (me === edl.loggedMe) edlLog(src, trans, dur, rateUnknown);
+    }
+
+    // every command sent to the bridge (called from sendCplBridgeJson)
+    function edlOnOutgoing(obj) {
+      if (!obj || typeof obj !== 'object') return;
+      const me = parseInt(obj.me, 10) || 0;
+      if (obj.action === 'crosspoint') {
+        const src = parseInt(obj.source, 10);
+        if (isNaN(src)) return;
+        const bus = String(obj.bus || 'pgm').toLowerCase();
+        if (bus === 'pgm' || bus === 'a') edlSetProgram(me, src, 'C', 0);
+        else edlMeState(me).pvw = src;
+      } else if (obj.action === 'transition') {
+        const st = edlMeState(me);
+        if (st.pvw === null || st.pvw === undefined) return;
+        const incoming = st.pvw;
+        st.pvw = st.pgm;
+        if (String(obj.type).toLowerCase() === 'cut') { edlSetProgram(me, incoming, 'C', 0); return; }
+        const r = edlRate();
+        const fr = (typeof ipAutoRate !== 'undefined') ? ipAutoRate[me] : null;
+        const rateUnknown = (fr === null || fr === undefined);
+        const fps = (typeof getActiveFps === 'function') ? getActiveFps() : r.base;
+        const dur = rateUnknown ? r.base : Math.max(1, Math.round(fr / fps * r.base));
+        edlSetProgram(me, incoming, 'D', dur, rateUnknown);
+      }
+    }
+
+    // real program/preview reported by the frame (called from the tally_change handler)
+    function edlOnTally(me, pgm, pvw) {
+      if (isNaN(pgm)) return;
+      const st = edlMeState(me);
+      if (pvw !== null && pvw !== undefined && !isNaN(pvw)) st.pvw = pvw;
+      edlSetProgram(me, pgm, 'C', 0);
+    }
+
+    // the M/E being logged may change at any time (EDL M/E select, or TARGET M/E in follow mode)
+    function edlOnLoggedMeMaybeChanged() {
+      edlSyncQuickControls();
+      const me = edlSelectedMe();
+      if (me === edl.loggedMe) return;
+      edl.loggedMe = me;
+      if (edl.recording) {
+        const pgm = edlMeState(me).pgm;
+        if (pgm !== null && pgm !== undefined) edlLog(pgm, 'C', 0);
+        showAlert(`EDL now follows ${EDL_ME_NAMES[me] || 'M/E'}`, true);
+      }
+      edlRender();
+    }
+
+    function edlOnMeSelectChanged(fromQuick) {
+      const main = edlEl('edlMeSelect'), quick = edlEl('edlMeQuick');
+      if (fromQuick && main && quick) main.value = quick.value;
+      edlOnLoggedMeMaybeChanged();
+    }
+
+    function edlSyncQuickControls() {
+      const main = edlEl('edlMeSelect'), quick = edlEl('edlMeQuick');
+      if (main && quick && quick.value !== main.value) quick.value = main.value;
+    }
+
+    // ---------------------------------------------------------------- start / stop / clear
+    function toggleEdlRecording() {
+      if (edl.recording) {
+        edl.stopFrames = edlNowFrames();
+        edl.recording = false;
+        clearInterval(edl.timer);
+        showAlert(`EDL stopped: ${edlEventCount()} events. Click EXPORT .EDL to save it.`, true);
+        edlRender();
+        return;
+      }
+      if (edl.events.length && !confirm('Start a new EDL? The current EDL (not exported yet?) will be cleared.')) return;
+      const key = edlSelectedRateKey();
+      const r = EDL_RATES[key];
+      if (edlEl('edlTcSource').value === 'elapsed') {
+        const start = edlTcToFrames(edlEl('edlStartTc').value, r);
+        if (start === null) { showAlert(`EDL: start timecode "${edlEl('edlStartTc').value}" is not valid at ${r.label} (HH:MM:SS:FF).`); return; }
+        edl.startFrames = start;
+      }
+      edl.rateKey = key;
+      edl.events = [];
+      edl.stopFrames = null;
+      edl.lastNow = null;
+      edl.dayOffset = 0;
+      edl.warnedLtc = false;
+      edl.startPerf = performance.now();
+      edl.loggedMe = edlSelectedMe();
+      edl.recording = true;
+      const pgm = edlMeState(edl.loggedMe).pgm;      // what is on air right now opens the EDL
+      if (pgm !== null && pgm !== undefined) edlLog(pgm, 'C', 0);
+      edl.timer = setInterval(edlRender, 250);
+      const noLtc = edlEl('edlTcSource').value === 'ltc' && !(typeof ltcActive !== 'undefined' && ltcActive);
+      if (noLtc) {
+        edl.warnedLtc = true;
+        showAlert(`EDL recording ${EDL_ME_NAMES[edl.loggedMe]} at ${r.label} - NO LTC INPUT: using the PC clock until LTC is received (turn on LTC IN).`);
+      } else {
+        showAlert(`EDL recording ${EDL_ME_NAMES[edl.loggedMe]} at ${r.label}`, true);
+      }
+      edlRender();
+    }
+
+    function clearEdl() {
+      if (edl.recording) { showAlert('Stop the EDL before clearing it.'); return; }
+      if (edl.events.length && !confirm('Clear the recorded EDL?')) return;
+      edl.events = [];
+      edl.rateKey = null;
+      edl.stopFrames = null;
+      edlRender();
+    }
+
+    function edlEventCount() { return edl.events.length; }
+
+    // ---------------------------------------------------------------- CMX3600 text
+    function edlReelMap() {
+      const map = {}, used = {};
+      edl.events.forEach(e => {
+        if (map[e.src] !== undefined) return;
+        let reel;
+        if (typeof BLACK_SRC !== 'undefined' && e.src === BLACK_SRC) reel = 'BL';
+        else {
+          const name = (typeof getSourceName === 'function') ? getSourceName(e.src) : `SRC${e.src}`;
+          reel = String(name).toUpperCase().replace(/[^A-Z0-9_]/g, '').slice(0, 8) || `SRC${e.src}`;
+        }
+        if (used[reel] !== undefined && used[reel] !== e.src) reel = `SRC${e.src}`.slice(0, 8);
+        let k = 1;
+        while (used[reel] !== undefined && used[reel] !== e.src) reel = `S${e.src}_${k++}`.slice(0, 8);
+        map[e.src] = reel;
+        used[reel] = e.src;
+      });
+      return map;
+    }
+
+    function buildEdlText() {
+      const r = edlRate();
+      const tc = n => edlFramesToTc(n, r);
+      const reels = edlReelMap();
+      const clip = s => (typeof getSourceName === 'function') ? getSourceName(s) : `SRC ${s}`;
+      const title = (edlEl('edlTitleInput').value || 'NT SWITCHER').replace(/[\r\n]/g, ' ').slice(0, 70);
+      const lines = [`TITLE: ${title}`, `FCM: ${r.df ? 'DROP FRAME' : 'NON-DROP FRAME'}`, ''];
+      const end = edl.recording ? edlNowFrames() : edl.stopFrames;
+      const row = (num, src, t, dur, a, b) =>
+        `${String(num).padStart(3, '0')}  ${reels[src].padEnd(8)} V     ${t.padEnd(4)} ${t === 'C' ? '   ' : String(dur).padStart(3, '0')} ${tc(a)} ${tc(b)} ${tc(a)} ${tc(b)}`;
+      let num = 0, lastMe = null;
+      edl.events.forEach((e, i) => {
+        const out = (i + 1 < edl.events.length) ? edl.events[i + 1].recIn : end;
+        if (out === null || out <= e.recIn) return;
+        num++;
+        if (e.me !== lastMe) { lines.push(`* SWITCHER ${EDL_ME_NAMES[e.me] || 'M/E'} PROGRAM`); lastMe = e.me; }
+        if (e.trans === 'D' && i > 0) {
+          const prev = edl.events[i - 1];
+          const dur = Math.min(e.dur, out - e.recIn);
+          lines.push(row(num, prev.src, 'C', 0, e.recIn, e.recIn));
+          lines.push(row(num, e.src, 'D', dur, e.recIn, out));
+          lines.push(`* FROM CLIP NAME: ${clip(prev.src)}`);
+          lines.push(`* TO CLIP NAME: ${clip(e.src)}`);
+          if (e.rateUnknown) lines.push('* DISSOLVE RATE NOT SET IN NT - 1 SECOND ASSUMED');
+        } else {
+          lines.push(row(num, e.src, 'C', 0, e.recIn, out));
+          lines.push(`* FROM CLIP NAME: ${clip(e.src)}`);
+        }
+        lines.push('');
+      });
+      return lines.join('\r\n');
+    }
+
+    function exportEdl() {
+      if (!edl.events.length) { showAlert('EDL is empty: press START EDL and switch some sources first.'); return; }
+      const text = buildEdlText();
+      const base = (edlEl('edlTitleInput').value || 'NT_SWITCHER').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'NT_SWITCHER';
+      const meTag = (EDL_ME_NAMES[edl.events[0].me] || 'ME').replace(/[^A-Za-z0-9]/g, '');
+      const d = new Date(), p = v => String(v).padStart(2, '0');
+      const name = `${base}_${meTag}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.edl`;
+      const blob = new Blob([text + '\r\n'], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      showAlert(`EDL exported: ${name}`, true);
+    }
+
+    // ---------------------------------------------------------------- UI
+    function edlRender() {
+      const badge = edlEl('edlStatusBadge'), btn = edlEl('btnEdlRec'), qbtn = edlEl('btnEdlRecQuick');
+      const r = edlRate();
+      if (badge) {
+        badge.className = `trigger-badge ${edl.recording ? 'recording' : (edl.events.length ? 'fired' : 'disabled')}`;
+        badge.innerText = edl.recording ? `● REC ${EDL_ME_NAMES[edl.loggedMe]}` : (edl.events.length ? 'STOPPED' : 'IDLE');
+      }
+      [btn, qbtn].forEach(b => {
+        if (!b) return;
+        b.innerText = edl.recording ? '⏹ STOP EDL' : '⏺ START EDL';
+        b.style.background = edl.recording ? '#555' : 'var(--accent-red)';
+      });
+      const info = edlEl('edlInfo');
+      if (info) {
+        const cur = edl.events.length ? edl.events[edl.events.length - 1].src : null;
+        const nowTc = edl.recording ? edlFramesToTc(edl.lastNow === null ? edlNowFrames() : edl.lastNow, r) : '--:--:--:--';
+        info.innerText = `${edl.events.length} event(s) · logging ${EDL_ME_NAMES[edlSelectedMe()]}` +
+          ` · ${r.label} · TC ${nowTc}` + (cur !== null ? ` · on air: ${getSourceName(cur)} (#${cur})` : '');
+      }
+      const pre = edlEl('edlPreview');
+      if (pre) pre.innerText = edl.events.length ? buildEdlText() : '-- Press START EDL, then switch. Events appear here. --';
+      const fps = edlEl('edlFpsSelect'), startTc = edlEl('edlStartTc');
+      const src = edlEl('edlTcSource') ? edlEl('edlTcSource').value : 'tod';
+      if (fps) fps.disabled = edl.recording || src === 'ltc';
+      if (startTc) startTc.disabled = edl.recording || src !== 'elapsed';
+      if (edlEl('edlTcSource')) edlEl('edlTcSource').disabled = edl.recording;
+    }
+
+    window.addEventListener('load', () => { edl.loggedMe = edlSelectedMe(); edlSyncQuickControls(); edlRender(); });
   </script>
 </body>
 </html>
